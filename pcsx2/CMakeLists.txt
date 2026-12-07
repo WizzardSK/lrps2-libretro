@@ -95,8 +95,7 @@ endif()
 if(SWITCH2)
 	# What RetroArch's Makefile.libounce defines: libounce is libnx-shaped,
 	# so libretro-common takes its libnx paths, and the toolchain is not Linux.
-	target_compile_definitions(PCSX2_FLAGS INTERFACE __SWITCH2__ __SWITCH__=1 SWITCH=1 HAVE_LIBNX=1)
-	target_compile_options(PCSX2_FLAGS INTERFACE -U__linux__ -U__linux)
+	target_compile_definitions(PCSX2_FLAGS INTERFACE __SWITCH2__ HAVE_LIBNX=1)
 endif()
 
 # Main pcsx2 source
