@@ -925,8 +925,22 @@ int gif_unit_execute(bool isPath3, bool isResume)
 	return 0;
 }
 
+/* Switch 2 diagnostics: XGKICK and other GIF transfers, logged once a second */
+unsigned long s2_kicks, s2_kick_bytes, s2_kick_zero, s2_other_bytes;
 u32 gif_unit_transfer(GIF_TRANSFER_TYPE tranType, u8* pMem, u32 size)
 {
+	if (tranType == GIF_TRANS_XGKICK)
+	{
+		u32 i, nz = 0;
+		s2_kicks++;
+		s2_kick_bytes += size;
+		for (i = 0; i < size && i < 64; i++)
+			nz |= pMem[i];
+		if (!nz)
+			s2_kick_zero++;
+	}
+	else
+		s2_other_bytes += size;
 	if (EMU_THREAD_VU1)
 	{
 		Gif_Path* path1 = &gifUnit.gifPath[GIF_PATH_1];
