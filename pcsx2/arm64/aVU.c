@@ -1053,9 +1053,6 @@ static void rec_vu1_execute(u32 cycles)
 		cpuRegs.cycle = s2_cycle;
 	}
 
-	vuRegs[1].VI[REG_TPC].UL <<= 3;
-	((mVUrecCall)microVU1.startFunct)(vuRegs[1].VI[REG_TPC].UL, cycles);
-	vuRegs[1].VI[REG_TPC].UL >>= 3;
 	if (vuRegs[1].flags & 0x4 && !THREAD_VU1)
 	{
 		vuRegs[1].flags &= ~0x4;
