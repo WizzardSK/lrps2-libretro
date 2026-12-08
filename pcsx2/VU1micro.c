@@ -56,6 +56,7 @@ extern unsigned long s2_run_bytes;
 unsigned s2_frames;
 static u32 s2_prev_addr;
 static unsigned s2_logged;
+static int s2_dumped_mem;
 void vu1ExecMicro(u32 addr)
 {
 	s2_vu1_runs++;
@@ -65,6 +66,19 @@ void vu1ExecMicro(u32 addr)
 		log_cb(RETRO_LOG_INFO, "S2RUN %u frame %u: VU1 at %04x kicked %lu bytes, hash %08x\n",
 			s2_logged, s2_frames, s2_prev_addr, s2_run_bytes, s2_run_hash);
 		s2_logged++;
+	}
+	/* Once, at the first run from frame 480 on: the VU1 program, its
+	 * start and the data memory, 16 bytes a line */
+	if (s2_frames >= 480 && !s2_dumped_mem)
+	{
+		u32 i;
+		const u32 *m = (const u32 *)vuRegs[1].Micro, *d = (const u32 *)vuRegs[1].Mem;
+		s2_dumped_mem = 1;
+		log_cb(RETRO_LOG_INFO, "S2START addr %08x TPC %04x\n", addr, vuRegs[1].VI[REG_TPC].UL);
+		for (i = 0; i < 0x4000 / 4; i += 4)
+			log_cb(RETRO_LOG_INFO, "S2MICRO %04x: %08x %08x %08x %08x\n", i * 4, m[i], m[i + 1], m[i + 2], m[i + 3]);
+		for (i = 0; i < 0x4000 / 4; i += 4)
+			log_cb(RETRO_LOG_INFO, "S2MEM %04x: %08x %08x %08x %08x\n", i * 4, d[i], d[i + 1], d[i + 2], d[i + 3]);
 	}
 	s2_prev_addr = addr;
 	s2_run_hash = 2166136261u;

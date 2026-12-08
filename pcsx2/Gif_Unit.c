@@ -939,6 +939,8 @@ u32 gif_unit_transfer(GIF_TRANSFER_TYPE tranType, u8* pMem, u32 size)
 	{
 		u32 i, nz = 0;
 		/* The first 1248 bytes kicked from frame 480 on, 16 a line */
+		if (s2_frames >= 480 && s2_dumped < 1248 && pMem >= vuRegs[1].Mem && pMem < vuRegs[1].Mem + 0x4000)
+			log_cb(RETRO_LOG_INFO, "S2KICK from %04x, %u bytes\n", (u32)(pMem - vuRegs[1].Mem), size);
 		for (i = 0; s2_frames >= 480 && i < size && s2_dumped < 1248; i += 16, s2_dumped += 16)
 		{
 			const u32 *w = (const u32 *)(pMem + i);
