@@ -1,5 +1,5 @@
 #ifdef WIN32
-#include <time.h>
+#include <features/features_cpu.h>
 #include <windows.h>
 #endif
 
@@ -494,9 +494,7 @@ static bool update_option_visibility(void)
  * seconds says, every two seconds, where the EE and the GS are */
 static int64_t pause_now_ms(void)
 {
-	struct timespec ts;
-	clock_gettime(CLOCK_MONOTONIC, &ts);
-	return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+	return (int64_t)(cpu_features_get_time_usec() / 1000);
 }
 
 static void pause_report(const char *where, int64_t since)
