@@ -302,12 +302,9 @@ void vm_load_settings(void)
 	if (vtlb_fastmem_unavailable)
 		EmuConfig.Cpu.Recompiler.EnableFastmem = false;
 #if defined(__SWITCH2__)
-	/* For now VU0, VU1 and VIF run on the interpreter on Switch 2, with
-	 * VU1 on the EE thread: builds with the arm64 VU recompilers or the
-	 * VU1 thread there showed no picture (Craig). */
-	EmuConfig.Cpu.Recompiler.EnableVU0 = false;
-	EmuConfig.Cpu.Recompiler.EnableVU1 = false;
-	EmuConfig.Speedhacks.vuThread      = false;
+	/* No VU1 thread on Switch 2: builds with it showed no picture (Craig
+	 * found the MTVU commit). VU1 runs on the EE thread. */
+	EmuConfig.Speedhacks.vuThread = false;
 #endif
 	/* The first memory card is named after the content. */
 	if (content[0])
