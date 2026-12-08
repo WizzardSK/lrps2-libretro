@@ -48,8 +48,10 @@ void vu1Finish(bool add_cycles)
 		cpuRegs.cycle += vuRegs[1].cycle - vu1cycles;
 }
 
+unsigned long s2_vu1_runs;
 void vu1ExecMicro(u32 addr)
 {
+	s2_vu1_runs++;
 	const int prof = PROFILE_ZONE_BEGIN(ZONE_VU1);
 	if (EMU_THREAD_VU1)
 	{

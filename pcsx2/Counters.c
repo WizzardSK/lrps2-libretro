@@ -575,8 +575,20 @@ static __fi void rcntStartGate(bool isVblank, u64 sCycle)
 }
 
 
+#include <libretro.h>
+extern retro_log_printf_t log_cb;
+extern unsigned long s2_kicks, s2_kick_bytes, s2_kick_zero, s2_other_bytes, s2_vu1_runs;
 static __fi void VSyncStart(u64 sCycle)
 {
+	{
+		static unsigned frames;
+		if (++frames % 60 == 0)
+		{
+			log_cb(RETRO_LOG_INFO, "S2DIAG frame %u: VU1 runs %lu, XGKICKs %lu (%lu bytes, %lu all-zero), other GIF bytes %lu\n",
+				frames, s2_vu1_runs, s2_kicks, s2_kick_bytes, s2_kick_zero, s2_other_bytes);
+			s2_vu1_runs = s2_kicks = s2_kick_bytes = s2_kick_zero = s2_other_bytes = 0;
+		}
+	}
 	ApplyLoadedPatches((1u << PPT_CONTINUOUSLY) | (1u << PPT_COMBINED_0_1));
 
 	/* These are done at VSync Start.  Drawing is done when VSync is off, then output the screen when Vsync is on */
