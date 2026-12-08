@@ -1,5 +1,4 @@
 #ifdef WIN32
-#include <features/features_cpu.h>
 #include <windows.h>
 #endif
 
@@ -10,6 +9,7 @@
 #include "state_ext.h"
 
 #include <stdint.h>
+#include <features/features_cpu.h>
 #include <stdlib.h>
 #include <string.h>
 #include <libretro.h>
