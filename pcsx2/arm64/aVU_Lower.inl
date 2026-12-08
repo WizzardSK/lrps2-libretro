@@ -1310,14 +1310,16 @@ mVUop(mVU_MR32)
 	pass1 { mVUanalyzeMR32(mVU, _Fs_, _Ft_); }
 	pass2
 	{
+		/* Switch 2 build Q: MR32 without the single-lane path, the rotated
+		 * source merged into the full destination */
 		const a64r Fs = mVUra_allocReg(mVU->regAlloc, _Fs_, -1, 0, true);
-		const a64r Ft = mVUra_allocReg(mVU->regAlloc, -1, _Ft_, _X_Y_Z_W, true);
-		if (_XYZW_SS)
-			mVUunpack_xyzw(Ft, Fs, (_X ? 1 : (_Y ? 2 : (_Z ? 3 : 0))));
-		else
-			mVUshufflePS(Ft, Fs, 0x39);
-		mVUra_clearNeeded(mVU->regAlloc, Ft);
+		const a64r t = mVUra_allocReg(mVU->regAlloc, -1, -1, 0, true);
+		mVUshufflePS(t, Fs, 0x39);
 		mVUra_clearNeeded(mVU->regAlloc, Fs);
+		const a64r Ft = mVUra_allocReg(mVU->regAlloc, _Ft_, _Ft_, 0xf, false);
+		mVUmergeRegs(Ft, t, _X_Y_Z_W, false);
+		mVUra_clearNeeded(mVU->regAlloc, Ft);
+		mVUra_clearNeeded(mVU->regAlloc, t);
 	}
 	pass3 {  }
 }
