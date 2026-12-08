@@ -307,7 +307,7 @@ void vm_load_settings(void)
 	EmuConfig.Speedhacks.vuThread = false;
 	/* Build H: VU0 on the interpreter, VU1 on the recompiler (VIF unpack recompiler on) */
 	EmuConfig.Cpu.Recompiler.EnableVU0 = false;
-	EmuConfig.Cpu.Recompiler.EnableVU1 = false;
+	EmuConfig.Cpu.Recompiler.EnableVU1 = true;
 #endif
 	/* The first memory card is named after the content. */
 	if (content[0])
