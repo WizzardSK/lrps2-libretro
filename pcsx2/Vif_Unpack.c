@@ -368,7 +368,14 @@ int vif_unpack(int idx, const u8* data)
 		}
 
 		if (!idx || !EMU_THREAD_VU1)
+		{
+#if defined(__SWITCH2__)
+			/* Build F: the C unpack, the VU recompilers on */
+			_nVifUnpack(idx, data, vifRegs->mode, isFill);
+#else
 			dvif_unpack(idx, data, isFill);
+#endif
+		}
 		else
 			mtvu_vif_unpack(data, size);
 
