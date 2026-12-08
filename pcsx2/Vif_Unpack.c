@@ -368,14 +368,7 @@ int vif_unpack(int idx, const u8* data)
 		}
 
 		if (!idx || !EMU_THREAD_VU1)
-		{
-#if defined(__SWITCH2__)
-			/* The C unpack, as on Switch 2 VU1 runs on the interpreter. */
-			_nVifUnpack(idx, data, vifRegs->mode, isFill);
-#else
 			dvif_unpack(idx, data, isFill);
-#endif
-		}
 		else
 			mtvu_vif_unpack(data, size);
 
