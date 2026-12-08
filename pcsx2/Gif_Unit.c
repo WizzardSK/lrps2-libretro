@@ -929,11 +929,21 @@ int gif_unit_execute(bool isPath3, bool isResume)
 unsigned long s2_kicks, s2_kick_bytes, s2_kick_zero, s2_other_bytes;
 u32 s2_hash = 2166136261u, s2_run_hash = 2166136261u;
 unsigned long s2_run_bytes;
+extern unsigned s2_frames;
+static u32 s2_dumped;
+#include <libretro.h>
+extern retro_log_printf_t log_cb;
 u32 gif_unit_transfer(GIF_TRANSFER_TYPE tranType, u8* pMem, u32 size)
 {
 	if (tranType == GIF_TRANS_XGKICK)
 	{
 		u32 i, nz = 0;
+		/* The first 1248 bytes kicked from frame 480 on, 16 a line */
+		for (i = 0; s2_frames >= 480 && i < size && s2_dumped < 1248; i += 16, s2_dumped += 16)
+		{
+			const u32 *w = (const u32 *)(pMem + i);
+			log_cb(RETRO_LOG_INFO, "S2HEX %04x: %08x %08x %08x %08x\n", s2_dumped, w[0], w[1], w[2], w[3]);
+		}
 		s2_kicks++;
 		s2_kick_bytes += size;
 		for (i = 0; i < size && i < 64; i++)
