@@ -48,10 +48,27 @@ void vu1Finish(bool add_cycles)
 		cpuRegs.cycle += vuRegs[1].cycle - vu1cycles;
 }
 
+#include <libretro.h>
+extern retro_log_printf_t log_cb;
 unsigned long s2_vu1_runs;
+extern u32 s2_run_hash;
+extern unsigned long s2_run_bytes;
+unsigned s2_frames;
+static u32 s2_prev_addr;
+static unsigned s2_logged;
 void vu1ExecMicro(u32 addr)
 {
 	s2_vu1_runs++;
+	/* The first VU1 runs from frame 480 on, each with what it kicked to the GS */
+	if (s2_frames >= 480 && s2_logged < 200)
+	{
+		log_cb(RETRO_LOG_INFO, "S2RUN %u frame %u: VU1 at %04x kicked %lu bytes, hash %08x\n",
+			s2_logged, s2_frames, s2_prev_addr, s2_run_bytes, s2_run_hash);
+		s2_logged++;
+	}
+	s2_prev_addr = addr;
+	s2_run_hash = 2166136261u;
+	s2_run_bytes = 0;
 	const int prof = PROFILE_ZONE_BEGIN(ZONE_VU1);
 	if (EMU_THREAD_VU1)
 	{

@@ -578,14 +578,17 @@ static __fi void rcntStartGate(bool isVblank, u64 sCycle)
 #include <libretro.h>
 extern retro_log_printf_t log_cb;
 extern unsigned long s2_kicks, s2_kick_bytes, s2_kick_zero, s2_other_bytes, s2_vu1_runs;
+extern u32 s2_hash;
+extern unsigned s2_frames;
 static __fi void VSyncStart(u64 sCycle)
 {
 	{
-		static unsigned frames;
-		if (++frames % 60 == 0)
+		unsigned frames = ++s2_frames;
+		if (frames % 60 == 0)
 		{
-			log_cb(RETRO_LOG_INFO, "S2DIAG frame %u: VU1 runs %lu, XGKICKs %lu (%lu bytes, %lu all-zero), other GIF bytes %lu\n",
-				frames, s2_vu1_runs, s2_kicks, s2_kick_bytes, s2_kick_zero, s2_other_bytes);
+			log_cb(RETRO_LOG_INFO, "S2DIAG frame %u: VU1 runs %lu, XGKICKs %lu (%lu bytes, %lu all-zero, hash %08x), other GIF bytes %lu\n",
+				frames, s2_vu1_runs, s2_kicks, s2_kick_bytes, s2_kick_zero, s2_hash, s2_other_bytes);
+			s2_hash = 2166136261u;
 			s2_vu1_runs = s2_kicks = s2_kick_bytes = s2_kick_zero = s2_other_bytes = 0;
 		}
 	}
