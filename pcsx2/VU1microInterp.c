@@ -260,10 +260,16 @@ static void interp_vu1_execute(u32 cycles)
 	emu_fpcr_restore(fpcr);
 }
 
-/* Switch 2 build R: the interpreter run of a VU1 program, for the shadow */
-void s2_interp_vu1_execute(u32 cycles)
+/* Switch 2 build T: the interpreter run of a VU1 program, for the shadow,
+ * to its end (the recompiler runs a program to its E bit in one call, the
+ * interpreter stops after the cycle budget); false if it did not end. */
+bool s2_interp_vu1_execute(u32 cycles)
 {
-	interp_vu1_execute(cycles);
+	int i;
+	(void)cycles;
+	for (i = 0; i < 64 && (vuRegs[0].VI[REG_VPU_STAT].UL & 0x100); i++)
+		interp_vu1_execute(0x10000);
+	return !(vuRegs[0].VI[REG_VPU_STAT].UL & 0x100);
 }
 
 static void interp_vu1_shutdown(void) {}

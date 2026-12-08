@@ -917,10 +917,34 @@ static void rec_vu0_execute(u32 cycles)
  * recompiler's result is kept. */
 extern bool g_vu1_shadow;
 extern unsigned s2_frames;
-void s2_interp_vu1_execute(u32 cycles);
+bool s2_interp_vu1_execute(u32 cycles);
 static VURegs s2_in_regs, s2_rec_regs, s2_int_regs;
 static u8 s2_in_mem[0x4000], s2_rec_mem[0x4000], s2_int_mem[0x4000];
-static unsigned s2_progs, s2_diverged, s2_lines;
+static unsigned s2_progs, s2_diverged, s2_lines, s2_unended, s2_dumps;
+static u32 s2_dumped[4];
+
+/* The microcode of a program that differed, once per start address (four at
+ * most): from its start to two instructions past its E bit, 256 at most. */
+static void s2_dump_prog(u32 start_pc)
+{
+	const u32* m = (const u32*)vuRegs[1].Micro;
+	u32 pc = (start_pc * 8) & 0x3ff8, n, i, end = 0;
+	for (i = 0; i < s2_dumps; i++)
+		if (s2_dumped[i] == pc)
+			return;
+	if (s2_dumps >= 4)
+		return;
+	s2_dumped[s2_dumps++] = pc;
+	for (n = 0; n < 256; n++, pc = (pc + 8) & 0x3ff8)
+	{
+		const u32 lo = m[pc / 4], hi = m[pc / 4 + 1];
+		log_cb(RETRO_LOG_INFO, "S2CODE %04x %08x %08x\n", pc, hi, lo);
+		if (end && ++end > 3)
+			break;
+		if (!end && (hi & 0x40000000u))
+			end = 1;
+	}
+}
 
 static bool s2_fp_close(const u32* a, const u32* b)
 {
@@ -1004,7 +1028,10 @@ static void s2_report(u32 start_pc)
 	if (memdiffs > 12 && s2_lines < 400 && ++s2_lines)
 		log_cb(RETRO_LOG_INFO, "%s MEM %u qwords differ\n", head, memdiffs);
 	if (any)
+	{
 		s2_diverged++;
+		s2_dump_prog(start_pc);
+	}
 	if (s2_progs % 2000 == 0)
 		log_cb(RETRO_LOG_INFO, "S2DIFF %u programs compared, %u differed\n", s2_progs, s2_diverged);
 }
@@ -1040,12 +1067,20 @@ static void rec_vu1_execute(u32 cycles)
 		s2_restore(&s2_in_regs, s2_in_mem);
 		vuRegs[0].VI[REG_VPU_STAT].UL |= 0x100;
 		g_vu1_shadow = true;
-		s2_interp_vu1_execute(cycles);
-		g_vu1_shadow = false;
-		s2_snap(&s2_int_regs, s2_int_mem);
+		{
+			const bool int_ended = s2_interp_vu1_execute(cycles);
+			const bool rec_ended = !(s2_vpu_stat & 0x100);
+			g_vu1_shadow = false;
+			s2_snap(&s2_int_regs, s2_int_mem);
 
-		s2_progs++;
-		s2_report(s2_start_pc);
+			s2_progs++;
+			if (int_ended && rec_ended)
+				s2_report(s2_start_pc);
+			else if (s2_unended++ < 20 && s2_lines < 400 && ++s2_lines)
+				log_cb(RETRO_LOG_INFO, "S2DIFF prog %04x run %u not compared: ended int %d rec %d, TPC int %04x rec %04x\n",
+					s2_start_pc * 8, s2_progs, int_ended, rec_ended,
+					s2_int_regs.VI[REG_TPC].UL * 8, s2_rec_regs.VI[REG_TPC].UL * 8);
+		}
 
 		s2_restore(&s2_rec_regs, s2_rec_mem);
 		vuRegs[0].VI[REG_VPU_STAT].UL = s2_vpu_stat;
