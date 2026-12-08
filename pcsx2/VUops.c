@@ -2736,10 +2736,17 @@ static __ri void _vuXITOP(VURegs* VU)
 		VU->VI[_It_].US[0] = (VU == &vuRegs[1]) ? vif1Regs.itop : vif0Regs.itop;
 }
 
+bool g_vu1_shadow; /* Switch 2 build R: the interpreter runs as a shadow, no GS transfer */
+
 void _vuXGKICKTransfer(s32 cycles, bool flush)
 {
 	if (!vuRegs[1].xgkickenable)
 		return;
+	if (g_vu1_shadow)
+	{
+		vuRegs[1].xgkickenable = false;
+		return;
+	}
 
 	vuRegs[1].xgkickcyclecount += cycles;
 	vuRegs[1].xgkicklastcycle += cycles;

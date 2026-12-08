@@ -1362,7 +1362,8 @@ static void SetMTVUAndAffinityControlDefault(Pcsx2Config* c) { (void)c; }
  * that never arrives (boot hang). */
 bool vm_mtvu_hardware_allowed(void)
 {
-	return cpu_features_get_core_amount_physical() >= 3;
+	/* Switch 2 build R: the interpreter shadow of VU1 needs VU1 on the EE thread */
+	return false;
 }
 
 void vm_set_vm_thread(sthread_t* thread)

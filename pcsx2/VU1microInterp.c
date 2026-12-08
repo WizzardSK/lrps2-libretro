@@ -260,6 +260,12 @@ static void interp_vu1_execute(u32 cycles)
 	emu_fpcr_restore(fpcr);
 }
 
+/* Switch 2 build R: the interpreter run of a VU1 program, for the shadow */
+void s2_interp_vu1_execute(u32 cycles)
+{
+	interp_vu1_execute(cycles);
+}
+
 static void interp_vu1_shutdown(void) {}
 static void interp_vu1_clear(u32 addr, u32 size) { (void)addr; (void)size; }
 

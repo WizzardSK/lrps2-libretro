@@ -27,6 +27,7 @@
 #include "Memory.h"
 #include "Dmac.h"
 #include "SaveState.h"
+#include "Vif.h"
 #include "Gif_Unit.h" /* gifUnit + GIF_TRANS_XGKICK (XGKICK GIF transfer, aVU_Lower.inl) */
 
 #include "arm64/JitMemory.h"
@@ -910,12 +911,146 @@ static void rec_vu0_execute(u32 cycles)
 	}
 }
 
+/* Switch 2 build R: every VU1 program from frame 480 on is run again on
+ * the interpreter from the same state (no GS transfer), and the registers
+ * and VU1 memory that differ from the recompiler's are logged. The
+ * recompiler's result is kept. */
+extern bool g_vu1_shadow;
+extern unsigned s2_frames;
+void s2_interp_vu1_execute(u32 cycles);
+static VURegs s2_in_regs, s2_rec_regs, s2_int_regs;
+static u8 s2_in_mem[0x4000], s2_rec_mem[0x4000], s2_int_mem[0x4000];
+static unsigned s2_progs, s2_diverged, s2_lines;
+
+static bool s2_fp_close(const u32* a, const u32* b)
+{
+	int i;
+	for (i = 0; i < 4; i++)
+	{
+		s64 d;
+		if (a[i] == b[i])
+			continue;
+		if (((a[i] ^ b[i]) & 0x80000000u) || ((a[i] >> 23) & 0xff) == 0xff || ((b[i] >> 23) & 0xff) == 0xff)
+			return false;
+		d = (s64)a[i] - (s64)b[i];
+		if (d > 4 || d < -4)
+			return false;
+	}
+	return true;
+}
+
+static void s2_snap(VURegs* r, u8* mem)
+{
+	*r = vuRegs[1];
+	memcpy(mem, vuRegs[1].Mem, 0x4000);
+}
+
+static void s2_restore(const VURegs* r, const u8* mem)
+{
+	u8* m = vuRegs[1].Mem;
+	u8* micro = vuRegs[1].Micro;
+	vuRegs[1] = *r;
+	vuRegs[1].Mem = m;
+	vuRegs[1].Micro = micro;
+	memcpy(vuRegs[1].Mem, mem, 0x4000);
+}
+
+static void s2_report(u32 start_pc)
+{
+	bool any = false;
+	unsigned memdiffs = 0;
+	int i;
+	char head[64];
+	snprintf(head, sizeof(head), "S2DIFF prog %04x run %u", start_pc * 8, s2_progs);
+	for (i = 1; i < 32; i++)
+	{
+		const u32* a = s2_int_regs.VF[i].UL;
+		const u32* b = s2_rec_regs.VF[i].UL;
+		if (!memcmp(a, b, 16) || s2_fp_close(a, b))
+			continue;
+		any = true;
+		if (s2_lines < 400 && ++s2_lines)
+			log_cb(RETRO_LOG_INFO, "%s VF%02d int %08x %08x %08x %08x rec %08x %08x %08x %08x\n", head, i,
+				a[0], a[1], a[2], a[3], b[0], b[1], b[2], b[3]);
+	}
+	for (i = 1; i < 16; i++)
+	{
+		const u32 a = s2_int_regs.VI[i].UL & 0xffff, b = s2_rec_regs.VI[i].UL & 0xffff;
+		if (a == b)
+			continue;
+		any = true;
+		if (s2_lines < 400 && ++s2_lines)
+			log_cb(RETRO_LOG_INFO, "%s VI%02d int %04x rec %04x\n", head, i, a, b);
+	}
+	if (memcmp(s2_int_regs.ACC.UL, s2_rec_regs.ACC.UL, 16) && !s2_fp_close(s2_int_regs.ACC.UL, s2_rec_regs.ACC.UL))
+	{
+		any = true;
+		if (s2_lines < 400 && ++s2_lines)
+			log_cb(RETRO_LOG_INFO, "%s ACC int %08x %08x %08x %08x rec %08x %08x %08x %08x\n", head,
+				s2_int_regs.ACC.UL[0], s2_int_regs.ACC.UL[1], s2_int_regs.ACC.UL[2], s2_int_regs.ACC.UL[3],
+				s2_rec_regs.ACC.UL[0], s2_rec_regs.ACC.UL[1], s2_rec_regs.ACC.UL[2], s2_rec_regs.ACC.UL[3]);
+	}
+	for (i = 0; i < 0x4000; i += 16)
+	{
+		const u32* a = (const u32*)(s2_int_mem + i);
+		const u32* b = (const u32*)(s2_rec_mem + i);
+		if (!memcmp(a, b, 16) || s2_fp_close(a, b))
+			continue;
+		any = true;
+		if (memdiffs++ < 12 && s2_lines < 400 && ++s2_lines)
+			log_cb(RETRO_LOG_INFO, "%s MEM %04x int %08x %08x %08x %08x rec %08x %08x %08x %08x\n", head, i,
+				a[0], a[1], a[2], a[3], b[0], b[1], b[2], b[3]);
+	}
+	if (memdiffs > 12 && s2_lines < 400 && ++s2_lines)
+		log_cb(RETRO_LOG_INFO, "%s MEM %u qwords differ\n", head, memdiffs);
+	if (any)
+		s2_diverged++;
+	if (s2_progs % 2000 == 0)
+		log_cb(RETRO_LOG_INFO, "S2DIFF %u programs compared, %u differed\n", s2_progs, s2_diverged);
+}
+
 static void rec_vu1_execute(u32 cycles)
 {
+	u32 s2_start_pc, s2_vpu_stat, s2_vew;
+	u64 s2_cycle;
+	bool s2_shadow;
+
 	if (!THREAD_VU1)
 	{
 		if (!(vuRegs[0].VI[REG_VPU_STAT].UL & 0x100))
 			return;
+	}
+
+	s2_shadow = !THREAD_VU1 && s2_frames >= 480 && s2_lines < 400;
+	s2_start_pc = vuRegs[1].VI[REG_TPC].UL;
+	if (s2_shadow)
+		s2_snap(&s2_in_regs, s2_in_mem);
+
+	vuRegs[1].VI[REG_TPC].UL <<= 3;
+	((mVUrecCall)microVU1.startFunct)(vuRegs[1].VI[REG_TPC].UL, cycles);
+	vuRegs[1].VI[REG_TPC].UL >>= 3;
+
+	if (s2_shadow)
+	{
+		s2_snap(&s2_rec_regs, s2_rec_mem);
+		s2_vpu_stat = vuRegs[0].VI[REG_VPU_STAT].UL;
+		s2_vew = vif1Regs.stat.VEW;
+		s2_cycle = cpuRegs.cycle;
+
+		s2_restore(&s2_in_regs, s2_in_mem);
+		vuRegs[0].VI[REG_VPU_STAT].UL |= 0x100;
+		g_vu1_shadow = true;
+		s2_interp_vu1_execute(cycles);
+		g_vu1_shadow = false;
+		s2_snap(&s2_int_regs, s2_int_mem);
+
+		s2_progs++;
+		s2_report(s2_start_pc);
+
+		s2_restore(&s2_rec_regs, s2_rec_mem);
+		vuRegs[0].VI[REG_VPU_STAT].UL = s2_vpu_stat;
+		vif1Regs.stat.VEW = s2_vew;
+		cpuRegs.cycle = s2_cycle;
 	}
 
 	vuRegs[1].VI[REG_TPC].UL <<= 3;
