@@ -93,6 +93,7 @@ int mtgs_present_pending(void);
 int mtgs_frame_gate_open(void);
 /* Frontend's thread: on as a pause is asked for, off before a resume. */
 void mtgs_frame_gate_stop(int on);
+void mtgs_debug_state(char *buf, size_t size); /* diagnostics: one log line */
 
 extern struct mtgs_frame mtgs_pending;
 /* The audio mark of the last vsync retro_run consumed. */

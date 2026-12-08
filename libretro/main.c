@@ -1,4 +1,5 @@
 #ifdef WIN32
+#include <time.h>
 #include <windows.h>
 #endif
 
@@ -489,16 +490,53 @@ static bool update_option_visibility(void)
 	return updated;
 }
 
+/* Diagnostics (Switch 2 quit hang): a wait that lasts more than two
+ * seconds says, every two seconds, where the EE and the GS are */
+static int64_t pause_now_ms(void)
+{
+	struct timespec ts;
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+static void pause_report(const char *where, int64_t since)
+{
+	char gs[256];
+	mtgs_debug_state(gs, sizeof(gs));
+	log_cb(RETRO_LOG_WARN, "(pause) %s: waiting %lld ms, VM %d, EE thread %d, resumes %d taken %d, %s\n",
+		where, (long long)(pause_now_ms() - since), (int)vm_get_state(),
+		retro_atomic_load_acquire_int(&cpu_thread_state),
+		retro_atomic_load_acquire_int(&cpu_thread_resumes),
+		retro_atomic_load_acquire_int(&cpu_thread_resumes_taken), gs);
+}
+
 static void cpu_thread_pause(void)
 {
+	int64_t since = pause_now_ms(), next = since + 2000;
 	while (vm_get_state() == VM_STATE_RUNNING
 		&& retro_atomic_load_acquire_int(&cpu_thread_resumes_taken)
 		!= retro_atomic_load_acquire_int(&cpu_thread_resumes))
+	{
 		mtgs_main_loop(true);
+		if (pause_now_ms() >= next)
+		{
+			pause_report("resume not taken yet", since);
+			next += 2000;
+		}
+	}
 	vm_set_paused(true);
 	mtgs_frame_gate_stop(1);
+	since = pause_now_ms();
+	next  = since + 2000;
 	while((enum vm_state)retro_atomic_load_acquire_int(&cpu_thread_state) != VM_STATE_PAUSED)
+	{
 		mtgs_main_loop(true);
+		if (pause_now_ms() >= next)
+		{
+			pause_report("EE not paused yet", since);
+			next += 2000;
+		}
+	}
 }
 
 /* Counterpart to cpu_thread_pause(): count the resume, store the new
@@ -1896,6 +1934,7 @@ void pcsx2_jithash_dump(void);
 
 void retro_deinit(void)
 {
+	log_cb(RETRO_LOG_INFO, "(deinit) start\n");
 	pcsx2_jithash_dump();
 	free(fd_data);
 	fd_data     = NULL;
@@ -1905,6 +1944,7 @@ void retro_deinit(void)
 			(unsigned)audio_queue_dropped);
 	audio_queue_free();
 	mtvu_shutdown();
+	log_cb(RETRO_LOG_INFO, "(deinit) done\n");
 }
 
 void retro_get_system_info(struct retro_system_info* info)
@@ -2105,7 +2145,9 @@ static void libretro_context_destroy(void)
 	/* Pausing drains the GS ring, and the frame the EE had ready is kept
 	 * for the next retro_run (MTGSOwner.h): nothing is presented from
 	 * inside the frontend's own context teardown. */
+	log_cb(RETRO_LOG_INFO, "(context_destroy) start\n");
 	cpu_thread_pause();
+	log_cb(RETRO_LOG_INFO, "(context_destroy) EE paused\n");
 
 #ifdef ENABLE_VULKAN
 	/* The frontend keeps replaying the last set_image (cached-frame
@@ -3035,15 +3077,19 @@ void retro_unload_game(void)
 	s_unserialize_backup      = NULL;
 	s_unserialize_backup_size = 0;
 
+	log_cb(RETRO_LOG_INFO, "(unload) start, GS %s\n", mtgs_is_open() ? "open" : "closed");
 	if (mtgs_is_open())
 	{
 		/* The frame the EE had ready is dropped with the game. */
 		cpu_thread_pause();
+		log_cb(RETRO_LOG_INFO, "(unload) EE paused\n");
 		mtgs_pending.pending = 0;
 		mtgs_close_gs();
+		log_cb(RETRO_LOG_INFO, "(unload) GS closed\n");
 	}
 
 	vm_shutdown();
+	log_cb(RETRO_LOG_INFO, "(unload) VM shut down\n");
 	eyetoy_frontend_unload();
 	/* Shutdown() flipped state to Stopping; if cpu_thread is sleeping
 	 * in its 'case Paused' wait (post cpu_thread_pause above), it
@@ -3066,10 +3112,13 @@ void retro_unload_game(void)
 		pad_input_shutdown();
 		s_input_initialized = false;
 	}
+	log_cb(RETRO_LOG_INFO, "(unload) joining the EE thread\n");
 	sthread_join(cpu_thread);
+	log_cb(RETRO_LOG_INFO, "(unload) EE thread joined\n");
 	cpu_thread = NULL;
 	vm_set_vm_thread(NULL);
 	libretro_teardown_cpu_thread();
+	log_cb(RETRO_LOG_INFO, "(unload) done\n");
 	s_python1_content = false;
 
 	retro_set_region(RETRO_REGION_NTSC); /* set back to default */

@@ -13,6 +13,7 @@
  *  If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include <stdio.h>
 #include <string.h>
 
 #include "Common.h"
@@ -671,6 +672,18 @@ void mtgs_wait_for_close(void)
 	/* Ownership of the ring goes back to nobody; the GS stays open until
 	 * mtgs_close_gs(), and a wait in between pumps the ring itself. */
 	s_thread = 0;
+}
+
+/* Diagnostics (Switch 2 quit hang): the frame gate and the ring, as one
+ * line for the log */
+void mtgs_debug_state(char *buf, size_t size)
+{
+	snprintf(buf, size, "gate granted %d taken %d stop %d owed %d, ring %s, owner %s, producer %s",
+		retro_atomic_load_acquire_int(&s_gate_granted), s_gate_taken,
+		retro_atomic_load_acquire_int(&s_gate_stop), s_gate_owed,
+		s_RingOk ? "ok" : "none",
+		s_thread ? (s_thread == sthread_get_current_thread_id() ? "this thread" : "another thread") : "nobody",
+		s_producer_thread ? "set" : "none");
 }
 
 /* The frontend's thread, first thing in every retro_run. s_thread is
