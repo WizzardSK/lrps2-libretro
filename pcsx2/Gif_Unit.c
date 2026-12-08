@@ -927,6 +927,8 @@ int gif_unit_execute(bool isPath3, bool isResume)
 
 /* Switch 2 diagnostics: XGKICK and other GIF transfers, logged once a second */
 unsigned long s2_kicks, s2_kick_bytes, s2_kick_zero, s2_other_bytes;
+u32 s2_hash = 2166136261u, s2_run_hash = 2166136261u;
+unsigned long s2_run_bytes;
 u32 gif_unit_transfer(GIF_TRANSFER_TYPE tranType, u8* pMem, u32 size)
 {
 	if (tranType == GIF_TRANS_XGKICK)
@@ -936,6 +938,12 @@ u32 gif_unit_transfer(GIF_TRANSFER_TYPE tranType, u8* pMem, u32 size)
 		s2_kick_bytes += size;
 		for (i = 0; i < size && i < 64; i++)
 			nz |= pMem[i];
+		for (i = 0; i < size; i++)
+		{
+			s2_hash = (s2_hash ^ pMem[i]) * 16777619u;
+			s2_run_hash = (s2_run_hash ^ pMem[i]) * 16777619u;
+		}
+		s2_run_bytes += size;
 		if (!nz)
 			s2_kick_zero++;
 	}
