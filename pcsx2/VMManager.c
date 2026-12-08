@@ -305,6 +305,9 @@ void vm_load_settings(void)
 	/* No VU1 thread on Switch 2: builds with it showed no picture (Craig
 	 * found the MTVU commit). VU1 runs on the EE thread. */
 	EmuConfig.Speedhacks.vuThread = false;
+	/* Build H: VU0 on the interpreter, VU1 on the recompiler (VIF unpack recompiler on) */
+	EmuConfig.Cpu.Recompiler.EnableVU0 = false;
+	EmuConfig.Cpu.Recompiler.EnableVU1 = false;
 #endif
 	/* The first memory card is named after the content. */
 	if (content[0])
