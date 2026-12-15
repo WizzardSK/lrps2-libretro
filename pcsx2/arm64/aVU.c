@@ -934,6 +934,21 @@ static void s2_dump_prog(u32 start_pc)
 		s2_int_regs.VI[REG_TPC].UL * 8, s2_rec_regs.VI[REG_TPC].UL * 8);
 	for (pc = 0; pc < 0x4000; pc += 8)
 		log_cb(RETRO_LOG_INFO, "S2CODE %04x %08x %08x\n", pc, m[pc / 4 + 1], m[pc / 4]);
+	/* Switch 2 build V: the state the program started from, so that it can
+	 * be run again on a desktop, on both the interpreter and the recompiler */
+	{
+		const u32* d = (const u32*)s2_in_mem;
+		int i;
+		for (i = 0; i < 32; i++)
+			log_cb(RETRO_LOG_INFO, "S2INVF %02d %08x %08x %08x %08x\n", i, s2_in_regs.VF[i].UL[0],
+				s2_in_regs.VF[i].UL[1], s2_in_regs.VF[i].UL[2], s2_in_regs.VF[i].UL[3]);
+		for (i = 0; i < 32; i++)
+			log_cb(RETRO_LOG_INFO, "S2INVI %02d %08x\n", i, s2_in_regs.VI[i].UL);
+		log_cb(RETRO_LOG_INFO, "S2INACC %08x %08x %08x %08x\n", s2_in_regs.ACC.UL[0], s2_in_regs.ACC.UL[1],
+			s2_in_regs.ACC.UL[2], s2_in_regs.ACC.UL[3]);
+		for (i = 0; i < 0x4000 / 4; i += 4)
+			log_cb(RETRO_LOG_INFO, "S2INMEM %04x %08x %08x %08x %08x\n", i * 4, d[i], d[i + 1], d[i + 2], d[i + 3]);
+	}
 }
 
 static bool s2_fp_close(const u32* a, const u32* b)
