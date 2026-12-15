@@ -927,6 +927,11 @@ static unsigned s2_progs, s2_diverged, s2_lines, s2_unended, s2_dumps;
 extern unsigned s2_trace_n;
 extern u16 s2_trace[8192];
 static u32 s2_in_top, s2_in_itop;
+/* build X: what the recompiler's call did, for the differing program */
+static u64 s2_rec_cyc0, s2_rec_cyc1;
+static u32 s2_rec_tpc_in, s2_rec_tpc_out, s2_rec_stat_out, s2_rec_cycles_arg;
+static unsigned long s2_rec_kick0, s2_rec_kick1;
+extern unsigned long s2_run_bytes;
 
 static void s2_dump_prog(u32 start_pc)
 {
@@ -952,6 +957,9 @@ static void s2_dump_prog(u32 start_pc)
 			s2_in_regs.ACC.UL[2], s2_in_regs.ACC.UL[3]);
 		/* build W: what XTOP and XITOP read, and the interpreter's path as runs of PCs */
 		log_cb(RETRO_LOG_INFO, "S2INTOP top %04x itop %04x, %u instructions interpreted\n", s2_in_top, s2_in_itop, s2_trace_n);
+		log_cb(RETRO_LOG_INFO, "S2RECCALL TPC in %04x out %04x, VPU_STAT out %08x, budget %u, VU1 cycles %llu -> %llu, kicked bytes %lu -> %lu\n",
+			s2_rec_tpc_in * 8, s2_rec_tpc_out * 8, s2_rec_stat_out, s2_rec_cycles_arg,
+			(unsigned long long)s2_rec_cyc0, (unsigned long long)s2_rec_cyc1, s2_rec_kick0, s2_rec_kick1);
 		{
 			unsigned k = 0, lines = 0;
 			while (k < s2_trace_n && lines < 600)
@@ -1080,9 +1088,23 @@ static void rec_vu1_execute(u32 cycles)
 		s2_in_itop = vif1Regs.itop;
 	}
 
+	if (s2_shadow)
+	{
+		s2_rec_tpc_in = vuRegs[1].VI[REG_TPC].UL;
+		s2_rec_cyc0 = vuRegs[1].cycle;
+		s2_rec_kick0 = s2_run_bytes;
+		s2_rec_cycles_arg = cycles;
+	}
 	vuRegs[1].VI[REG_TPC].UL <<= 3;
 	((mVUrecCall)microVU1.startFunct)(vuRegs[1].VI[REG_TPC].UL, cycles);
 	vuRegs[1].VI[REG_TPC].UL >>= 3;
+	if (s2_shadow)
+	{
+		s2_rec_tpc_out = vuRegs[1].VI[REG_TPC].UL;
+		s2_rec_cyc1 = vuRegs[1].cycle;
+		s2_rec_kick1 = s2_run_bytes;
+		s2_rec_stat_out = vuRegs[0].VI[REG_VPU_STAT].UL;
+	}
 
 	if (s2_shadow)
 	{
