@@ -921,29 +921,19 @@ bool s2_interp_vu1_execute(u32 cycles);
 static VURegs s2_in_regs, s2_rec_regs, s2_int_regs;
 static u8 s2_in_mem[0x4000], s2_rec_mem[0x4000], s2_int_mem[0x4000];
 static unsigned s2_progs, s2_diverged, s2_lines, s2_unended, s2_dumps;
-static u32 s2_dumped[4];
 
-/* The microcode of a program that differed, once per start address (four at
- * most): from its start to two instructions past its E bit, 256 at most. */
+/* Switch 2 build U: the program that differed branches away at once, so
+ * the whole VU1 microcode is logged, once, with the end TPC of both runs. */
 static void s2_dump_prog(u32 start_pc)
 {
 	const u32* m = (const u32*)vuRegs[1].Micro;
-	u32 pc = (start_pc * 8) & 0x3ff8, n, i, end = 0;
-	for (i = 0; i < s2_dumps; i++)
-		if (s2_dumped[i] == pc)
-			return;
-	if (s2_dumps >= 4)
+	u32 pc;
+	if (s2_dumps++)
 		return;
-	s2_dumped[s2_dumps++] = pc;
-	for (n = 0; n < 256; n++, pc = (pc + 8) & 0x3ff8)
-	{
-		const u32 lo = m[pc / 4], hi = m[pc / 4 + 1];
-		log_cb(RETRO_LOG_INFO, "S2CODE %04x %08x %08x\n", pc, hi, lo);
-		if (end && ++end > 3)
-			break;
-		if (!end && (hi & 0x40000000u))
-			end = 1;
-	}
+	log_cb(RETRO_LOG_INFO, "S2END prog %04x TPC int %04x rec %04x\n", start_pc * 8,
+		s2_int_regs.VI[REG_TPC].UL * 8, s2_rec_regs.VI[REG_TPC].UL * 8);
+	for (pc = 0; pc < 0x4000; pc += 8)
+		log_cb(RETRO_LOG_INFO, "S2CODE %04x %08x %08x\n", pc, m[pc / 4 + 1], m[pc / 4]);
 }
 
 static bool s2_fp_close(const u32* a, const u32* b)
