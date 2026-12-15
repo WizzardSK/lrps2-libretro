@@ -33,6 +33,11 @@ static void _vu1ExecLower(VURegs* VU, u32* ptr)
 	VU1_LOWER_OPCODE[VU->code >> 25]();
 }
 
+/* Switch 2 build W: the PCs the shadow interpreter runs, for the log */
+extern bool g_vu1_shadow;
+unsigned s2_trace_n;
+u16 s2_trace[8192];
+
 static void _vu1Exec(VURegs* VU)
 {
 	_VURegsNum lregs;
@@ -41,6 +46,8 @@ static void _vu1Exec(VURegs* VU)
 	u32* ptr;
 
 	ptr = (u32*)&VU->Micro[VU->VI[REG_TPC].UL];
+	if (g_vu1_shadow && s2_trace_n < 8192)
+		s2_trace[s2_trace_n++] = (u16)VU->VI[REG_TPC].UL;
 	VU->VI[REG_TPC].UL += 8;
 
 	if (ptr[1] & 0x40000000) /* E flag */

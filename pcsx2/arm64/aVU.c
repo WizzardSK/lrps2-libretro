@@ -924,6 +924,10 @@ static unsigned s2_progs, s2_diverged, s2_lines, s2_unended, s2_dumps;
 
 /* Switch 2 build U: the program that differed branches away at once, so
  * the whole VU1 microcode is logged, once, with the end TPC of both runs. */
+extern unsigned s2_trace_n;
+extern u16 s2_trace[8192];
+static u32 s2_in_top, s2_in_itop;
+
 static void s2_dump_prog(u32 start_pc)
 {
 	const u32* m = (const u32*)vuRegs[1].Micro;
@@ -946,6 +950,20 @@ static void s2_dump_prog(u32 start_pc)
 			log_cb(RETRO_LOG_INFO, "S2INVI %02d %08x\n", i, s2_in_regs.VI[i].UL);
 		log_cb(RETRO_LOG_INFO, "S2INACC %08x %08x %08x %08x\n", s2_in_regs.ACC.UL[0], s2_in_regs.ACC.UL[1],
 			s2_in_regs.ACC.UL[2], s2_in_regs.ACC.UL[3]);
+		/* build W: what XTOP and XITOP read, and the interpreter's path as runs of PCs */
+		log_cb(RETRO_LOG_INFO, "S2INTOP top %04x itop %04x, %u instructions interpreted\n", s2_in_top, s2_in_itop, s2_trace_n);
+		{
+			unsigned k = 0, lines = 0;
+			while (k < s2_trace_n && lines < 600)
+			{
+				unsigned e = k;
+				while (e + 1 < s2_trace_n && s2_trace[e + 1] == s2_trace[e] + 8)
+					e++;
+				log_cb(RETRO_LOG_INFO, "S2PATH %04x-%04x\n", s2_trace[k], s2_trace[e]);
+				lines++;
+				k = e + 1;
+			}
+		}
 		for (i = 0; i < 0x4000 / 4; i += 4)
 			log_cb(RETRO_LOG_INFO, "S2INMEM %04x %08x %08x %08x %08x\n", i * 4, d[i], d[i + 1], d[i + 2], d[i + 3]);
 	}
@@ -1056,7 +1074,11 @@ static void rec_vu1_execute(u32 cycles)
 	s2_shadow = !THREAD_VU1 && s2_frames >= 480 && s2_lines < 400;
 	s2_start_pc = vuRegs[1].VI[REG_TPC].UL;
 	if (s2_shadow)
+	{
 		s2_snap(&s2_in_regs, s2_in_mem);
+		s2_in_top = vif1Regs.top;
+		s2_in_itop = vif1Regs.itop;
+	}
 
 	vuRegs[1].VI[REG_TPC].UL <<= 3;
 	((mVUrecCall)microVU1.startFunct)(vuRegs[1].VI[REG_TPC].UL, cycles);
@@ -1071,6 +1093,7 @@ static void rec_vu1_execute(u32 cycles)
 
 		s2_restore(&s2_in_regs, s2_in_mem);
 		vuRegs[0].VI[REG_VPU_STAT].UL |= 0x100;
+		s2_trace_n = 0;
 		g_vu1_shadow = true;
 		{
 			const bool int_ended = s2_interp_vu1_execute(cycles);
