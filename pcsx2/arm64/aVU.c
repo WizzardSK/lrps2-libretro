@@ -1149,16 +1149,14 @@ static void rec_vu1_execute(u32 cycles)
 			static u8 s2_y_mem[0x4000];
 			int pass;
 			s2_recheck = 2;
-			static const char *const pass_names[6] = {
-				"fresh compile", "fresh compile without VI const prop",
-				"fresh compile without register allocation",
-				"fresh compile without constant addresses",
-				"fresh compile without jump caching",
-				"fresh compile with all four off",
+			/* build P2: a seventh fresh compile in a row crashed (builds T,
+			 * T2, P), so only the baseline and the three probes */
+			static const char *const pass_names[4] = {
+				"fresh compile",
 				"probe: VI09 set to 0055 and VI01 to 0077 before the run",
 				"probe: memory 0230 x/y/z set to 7/8/9 (w stays 3)",
 				"probe: both" };
-			for (pass = 0; pass < 9; pass++)
+			for (pass = 0; pass < 4; pass++)
 			{
 				u64 c0;
 				int i, vf = 0, vi = 0, mem = 0;
@@ -1166,20 +1164,17 @@ static void rec_vu1_execute(u32 cycles)
 				vuRegs[0].VI[REG_VPU_STAT].UL |= 0x100;
 				/* build P: inputs changed so the outcome tells whether the
 				 * ILW.w at 0370 writes VI09 at all and which lane it reads */
-				if (pass == 6 || pass == 8)
+				if (pass == 1 || pass == 3)
 				{
 					vuRegs[1].VI[9].UL = 0x55;
 					vuRegs[1].VI[1].UL = 0x77;
 				}
-				if (pass == 7 || pass == 8)
+				if (pass == 2 || pass == 3)
 				{
 					u32* q = (u32*)(vuRegs[1].Mem + 0x230);
 					q[0] = 7; q[1] = 8; q[2] = 9;
 				}
-				s2_viconst = !(pass == 1 || pass == 5);
-				s2_regalloc = !(pass == 2 || pass == 5);
-				s2_jumpcache = !(pass == 4 || pass == 5);
-				s2_constaddr = !(pass == 3 || pass == 5);
+
 				mVUreset(&microVU1, false);
 				c0 = vuRegs[1].cycle;
 				vuRegs[1].VI[REG_TPC].UL <<= 3;
