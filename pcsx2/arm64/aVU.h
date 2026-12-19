@@ -302,7 +302,10 @@ typedef struct microProgManager
 
 /* Const-prop of the vi15 register is off by default (matches the x86 rec). */
 #define doConstProp 0
-#define doViConstProp 1 /* Block-local VI const propagation into memory-op addressing */
+/* Block-local VI const propagation into memory-op addressing; a variable
+ * for Switch 2 build Y, which compiles the differing program once without it */
+extern int s2_viconst;
+#define doViConstProp s2_viconst
 
 /* C.75: emit-constant table (defined here so microVU can embed a copy; the
  * canonical instance mVUglob lives in aVU_Misc.h). */

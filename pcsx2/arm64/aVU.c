@@ -927,6 +927,11 @@ static unsigned s2_progs, s2_diverged, s2_lines, s2_unended, s2_dumps;
 extern unsigned s2_trace_n;
 extern u16 s2_trace[8192];
 static u32 s2_in_top, s2_in_itop;
+int s2_viconst = 1;
+/* build Y: the differing program run again on freshly compiled code, with
+ * and without the VI constant propagation (1 pending, 2 done) */
+static int s2_recheck;
+
 /* build X: what the recompiler's call did, for the differing program */
 static u64 s2_rec_cyc0, s2_rec_cyc1;
 static u32 s2_rec_tpc_in, s2_rec_tpc_out, s2_rec_stat_out, s2_rec_cycles_arg;
@@ -939,6 +944,7 @@ static void s2_dump_prog(u32 start_pc)
 	u32 pc;
 	if (s2_dumps++)
 		return;
+	s2_recheck = 1;
 	log_cb(RETRO_LOG_INFO, "S2END prog %04x TPC int %04x rec %04x\n", start_pc * 8,
 		s2_int_regs.VI[REG_TPC].UL * 8, s2_rec_regs.VI[REG_TPC].UL * 8);
 	for (pc = 0; pc < 0x4000; pc += 8)
@@ -1130,6 +1136,48 @@ static void rec_vu1_execute(u32 cycles)
 				log_cb(RETRO_LOG_INFO, "S2DIFF prog %04x run %u not compared: ended int %d rec %d, TPC int %04x rec %04x\n",
 					s2_start_pc * 8, s2_progs, int_ended, rec_ended,
 					s2_int_regs.VI[REG_TPC].UL * 8, s2_rec_regs.VI[REG_TPC].UL * 8);
+		}
+
+		/* build Y: the same program from the same state on freshly compiled
+		 * code, first as compiled now, then without the VI constant
+		 * propagation; each compared with the interpreter */
+		if (s2_recheck == 1)
+		{
+			static VURegs s2_y_regs;
+			static u8 s2_y_mem[0x4000];
+			int pass;
+			s2_recheck = 2;
+			for (pass = 0; pass < 2; pass++)
+			{
+				u64 c0;
+				int i, vf = 0, vi = 0, mem = 0;
+				s2_restore(&s2_in_regs, s2_in_mem);
+				vuRegs[0].VI[REG_VPU_STAT].UL |= 0x100;
+				s2_viconst = pass ? 0 : 1;
+				mVUreset(&microVU1, false);
+				c0 = vuRegs[1].cycle;
+				vuRegs[1].VI[REG_TPC].UL <<= 3;
+				((mVUrecCall)microVU1.startFunct)(vuRegs[1].VI[REG_TPC].UL, cycles);
+				vuRegs[1].VI[REG_TPC].UL >>= 3;
+				s2_snap(&s2_y_regs, s2_y_mem);
+				for (i = 1; i < 32; i++)
+					if (memcmp(s2_y_regs.VF[i].UL, s2_int_regs.VF[i].UL, 16) &&
+						!s2_fp_close(s2_y_regs.VF[i].UL, s2_int_regs.VF[i].UL))
+						vf++;
+				for (i = 1; i < 16; i++)
+					if ((s2_y_regs.VI[i].UL & 0xffff) != (s2_int_regs.VI[i].UL & 0xffff))
+						vi++;
+				for (i = 0; i < 0x4000; i += 16)
+					if (memcmp(s2_y_mem + i, s2_int_mem + i, 16))
+						mem++;
+				log_cb(RETRO_LOG_INFO, "S2FRESH %s: TPC %04x, VU1 cycles %llu, VPU_STAT %08x, VI09 %04x VI01 %04x, "
+					"differs from the interpreter in %d VF, %d VI, %d memory qwords\n",
+					pass ? "fresh compile without VI const prop" : "fresh compile", s2_y_regs.VI[REG_TPC].UL * 8,
+					(unsigned long long)(vuRegs[1].cycle - c0), vuRegs[0].VI[REG_VPU_STAT].UL,
+					s2_y_regs.VI[9].UL & 0xffff, s2_y_regs.VI[1].UL & 0xffff, vf, vi, mem);
+			}
+			s2_viconst = 1;
+			mVUreset(&microVU1, false);
 		}
 
 		s2_restore(&s2_rec_regs, s2_rec_mem);
