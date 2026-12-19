@@ -1154,13 +1154,28 @@ static void rec_vu1_execute(u32 cycles)
 				"fresh compile without register allocation",
 				"fresh compile without constant addresses",
 				"fresh compile without jump caching",
-				"fresh compile with all four off" };
-			for (pass = 0; pass < 6; pass++)
+				"fresh compile with all four off",
+				"probe: VI09 set to 0055 and VI01 to 0077 before the run",
+				"probe: memory 0230 x/y/z set to 7/8/9 (w stays 3)",
+				"probe: both" };
+			for (pass = 0; pass < 9; pass++)
 			{
 				u64 c0;
 				int i, vf = 0, vi = 0, mem = 0;
 				s2_restore(&s2_in_regs, s2_in_mem);
 				vuRegs[0].VI[REG_VPU_STAT].UL |= 0x100;
+				/* build P: inputs changed so the outcome tells whether the
+				 * ILW.w at 0370 writes VI09 at all and which lane it reads */
+				if (pass == 6 || pass == 8)
+				{
+					vuRegs[1].VI[9].UL = 0x55;
+					vuRegs[1].VI[1].UL = 0x77;
+				}
+				if (pass == 7 || pass == 8)
+				{
+					u32* q = (u32*)(vuRegs[1].Mem + 0x230);
+					q[0] = 7; q[1] = 8; q[2] = 9;
+				}
 				s2_viconst = !(pass == 1 || pass == 5);
 				s2_regalloc = !(pass == 2 || pass == 5);
 				s2_jumpcache = !(pass == 4 || pass == 5);
@@ -1181,11 +1196,11 @@ static void rec_vu1_execute(u32 cycles)
 				for (i = 0; i < 0x4000; i += 16)
 					if (memcmp(s2_y_mem + i, s2_int_mem + i, 16))
 						mem++;
-				log_cb(RETRO_LOG_INFO, "S2FRESH %s: TPC %04x, VU1 cycles %llu, VPU_STAT %08x, VI09 %04x VI01 %04x, "
+				log_cb(RETRO_LOG_INFO, "S2FRESH %s: TPC %04x, VU1 cycles %llu, VPU_STAT %08x, VI09 %04x VI01 %04x VI14 %04x, "
 					"differs from the interpreter in %d VF, %d VI, %d memory qwords\n",
 					pass_names[pass], s2_y_regs.VI[REG_TPC].UL * 8,
 					(unsigned long long)(vuRegs[1].cycle - c0), vuRegs[0].VI[REG_VPU_STAT].UL,
-					s2_y_regs.VI[9].UL & 0xffff, s2_y_regs.VI[1].UL & 0xffff, vf, vi, mem);
+					s2_y_regs.VI[9].UL & 0xffff, s2_y_regs.VI[1].UL & 0xffff, s2_y_regs.VI[14].UL & 0xffff, vf, vi, mem);
 			}
 			s2_viconst = s2_regalloc = s2_jumpcache = s2_constaddr = 1;
 			mVUreset(&microVU1, false);
