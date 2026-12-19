@@ -301,11 +301,6 @@ void vm_load_settings(void)
 	emu_config_apply_option_fixups(&EmuConfig);
 	if (vtlb_fastmem_unavailable)
 		EmuConfig.Cpu.Recompiler.EnableFastmem = false;
-#if defined(__SWITCH2__)
-	/* No VU1 thread on Switch 2: builds with it showed no picture (Craig
-	 * found the MTVU commit). VU1 runs on the EE thread. */
-	EmuConfig.Speedhacks.vuThread = false;
-#endif
 	/* The first memory card is named after the content. */
 	if (content[0])
 	{
