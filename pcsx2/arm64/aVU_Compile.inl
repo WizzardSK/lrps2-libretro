@@ -184,6 +184,15 @@ static void mVUexecuteInstruction(mV)
 	}
 
 	flushRegs(mVU);
+
+	/* build T: with register allocation off everything is in vuRegs here */
+	if (s2_rectrace)
+	{
+		mVUbackupRegs(mVU, true, true);
+		a64_mov_imm(armAsm, RWARG1, xPC);
+		armEmitCall(((const void*)(&s2_rec_step)));
+		mVUrestoreRegs(mVU, true, true);
+	}
 }
 
 /* ------------------------------------------------------------------

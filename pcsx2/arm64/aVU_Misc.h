@@ -262,6 +262,9 @@ typedef Fntype_mVUrecInst* Fnptr_mVUrecInst;
 /* Reg Alloc — false flushes every 32-bit instruction (debug only). */
 /* build Z: runtime switches for the fresh-compile passes (aVU.c) */
 extern int s2_regalloc, s2_jumpcache, s2_constaddr;
+/* build T: a call after every compiled instruction recording its VIs */
+extern int s2_rectrace;
+void s2_rec_step(u32 pc);
 #define doRegAlloc s2_regalloc
 
 /* No Flag Optimizations — true forces mVU to always update Mac/Status flags (debug). */

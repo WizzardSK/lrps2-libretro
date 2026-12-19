@@ -929,6 +929,21 @@ extern u16 s2_trace[8192];
 static u32 s2_in_top, s2_in_itop;
 int s2_viconst = 1;
 int s2_regalloc = 1, s2_jumpcache = 1, s2_constaddr = 1;
+int s2_rectrace;
+static unsigned s2_step_n;
+static u16 s2_step_pc[4096];
+static u16 s2_step_vi[4096][16];
+
+void s2_rec_step(u32 pc)
+{
+	int i;
+	if (s2_step_n >= 4096)
+		return;
+	s2_step_pc[s2_step_n] = (u16)pc;
+	for (i = 0; i < 16; i++)
+		s2_step_vi[s2_step_n][i] = (u16)vuRegs[1].VI[i].UL;
+	s2_step_n++;
+}
 /* build Y: the differing program run again on freshly compiled code, with
  * and without the VI constant propagation (1 pending, 2 done) */
 static int s2_recheck;
@@ -1154,15 +1169,18 @@ static void rec_vu1_execute(u32 cycles)
 				"fresh compile without register allocation",
 				"fresh compile without constant addresses",
 				"fresh compile without jump caching",
-				"fresh compile with all four off" };
-			for (pass = 0; pass < 6; pass++)
+				"fresh compile with all four off",
+				"fresh compile traced (no register allocation)" };
+			for (pass = 0; pass < 7; pass++)
 			{
 				u64 c0;
 				int i, vf = 0, vi = 0, mem = 0;
 				s2_restore(&s2_in_regs, s2_in_mem);
 				vuRegs[0].VI[REG_VPU_STAT].UL |= 0x100;
 				s2_viconst = !(pass == 1 || pass == 5);
-				s2_regalloc = !(pass == 2 || pass == 5);
+				s2_regalloc = !(pass == 2 || pass == 5 || pass == 6);
+				s2_rectrace = pass == 6;
+				s2_step_n = 0;
 				s2_jumpcache = !(pass == 4 || pass == 5);
 				s2_constaddr = !(pass == 3 || pass == 5);
 				mVUreset(&microVU1, false);
@@ -1186,7 +1204,28 @@ static void rec_vu1_execute(u32 cycles)
 					pass_names[pass], s2_y_regs.VI[REG_TPC].UL * 8,
 					(unsigned long long)(vuRegs[1].cycle - c0), vuRegs[0].VI[REG_VPU_STAT].UL,
 					s2_y_regs.VI[9].UL & 0xffff, s2_y_regs.VI[1].UL & 0xffff, vf, vi, mem);
+				if (pass == 6)
+				{
+					/* each executed instruction and the VIs it changed */
+					unsigned k, lines = 0;
+					u16 prev[16];
+					for (i = 0; i < 16; i++)
+						prev[i] = (u16)s2_in_regs.VI[i].UL;
+					log_cb(RETRO_LOG_INFO, "S2STEPS %u instructions run by the traced compile\n", s2_step_n);
+					for (k = 0; k < s2_step_n && lines < 900; k++)
+					{
+						char buf[256];
+						int len = snprintf(buf, sizeof(buf), "S2STEP %04x", s2_step_pc[k]);
+						for (i = 1; i < 16; i++)
+							if (s2_step_vi[k][i] != prev[i] && len < 230)
+								len += snprintf(buf + len, sizeof(buf) - len, " vi%d=%04x", i, s2_step_vi[k][i]);
+						memcpy(prev, s2_step_vi[k], sizeof(prev));
+						log_cb(RETRO_LOG_INFO, "%s\n", buf);
+						lines++;
+					}
+				}
 			}
+			s2_rectrace = 0;
 			s2_viconst = s2_regalloc = s2_jumpcache = s2_constaddr = 1;
 			mVUreset(&microVU1, false);
 		}
