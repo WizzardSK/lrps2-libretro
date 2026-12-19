@@ -260,7 +260,9 @@ typedef Fntype_mVUrecInst* Fnptr_mVUrecInst;
  * one consumer today); they are intentionally not duplicated here. */
 
 /* Reg Alloc — false flushes every 32-bit instruction (debug only). */
-#define doRegAlloc 1
+/* build Z: runtime switches for the fresh-compile passes (aVU.c) */
+extern int s2_regalloc, s2_jumpcache, s2_constaddr;
+#define doRegAlloc s2_regalloc
 
 /* No Flag Optimizations — true forces mVU to always update Mac/Status flags (debug). */
 #define noFlagOpts 0
@@ -274,7 +276,7 @@ typedef Fntype_mVUrecInst* Fnptr_mVUrecInst;
 #define doBranchInDelaySlot 1
 
 /* Indirect Jump Caching — remember entry points for previously jumped-to addresses. */
-#define doJumpCaching 1
+#define doJumpCaching s2_jumpcache
 
 /* Indirect Jumps as part of same cached microProgram (must disable doJumpCaching if on). */
 #define doJumpAsSameProgram 0

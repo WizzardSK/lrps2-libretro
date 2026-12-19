@@ -928,6 +928,7 @@ extern unsigned s2_trace_n;
 extern u16 s2_trace[8192];
 static u32 s2_in_top, s2_in_itop;
 int s2_viconst = 1;
+int s2_regalloc = 1, s2_jumpcache = 1, s2_constaddr = 1;
 /* build Y: the differing program run again on freshly compiled code, with
  * and without the VI constant propagation (1 pending, 2 done) */
 static int s2_recheck;
@@ -1138,22 +1139,32 @@ static void rec_vu1_execute(u32 cycles)
 					s2_int_regs.VI[REG_TPC].UL * 8, s2_rec_regs.VI[REG_TPC].UL * 8);
 		}
 
-		/* build Y: the same program from the same state on freshly compiled
-		 * code, first as compiled now, then without the VI constant
-		 * propagation; each compared with the interpreter */
+		/* builds Y and Z: the same program from the same state on freshly
+		 * compiled code, as compiled now and then with one optimization off
+		 * per pass (all off in the last); each compared with the
+		 * interpreter */
 		if (s2_recheck == 1)
 		{
 			static VURegs s2_y_regs;
 			static u8 s2_y_mem[0x4000];
 			int pass;
 			s2_recheck = 2;
-			for (pass = 0; pass < 2; pass++)
+			static const char *const pass_names[6] = {
+				"fresh compile", "fresh compile without VI const prop",
+				"fresh compile without register allocation",
+				"fresh compile without constant addresses",
+				"fresh compile without jump caching",
+				"fresh compile with all four off" };
+			for (pass = 0; pass < 6; pass++)
 			{
 				u64 c0;
 				int i, vf = 0, vi = 0, mem = 0;
 				s2_restore(&s2_in_regs, s2_in_mem);
 				vuRegs[0].VI[REG_VPU_STAT].UL |= 0x100;
-				s2_viconst = pass ? 0 : 1;
+				s2_viconst = !(pass == 1 || pass == 5);
+				s2_regalloc = !(pass == 2 || pass == 5);
+				s2_jumpcache = !(pass == 4 || pass == 5);
+				s2_constaddr = !(pass == 3 || pass == 5);
 				mVUreset(&microVU1, false);
 				c0 = vuRegs[1].cycle;
 				vuRegs[1].VI[REG_TPC].UL <<= 3;
@@ -1172,11 +1183,11 @@ static void rec_vu1_execute(u32 cycles)
 						mem++;
 				log_cb(RETRO_LOG_INFO, "S2FRESH %s: TPC %04x, VU1 cycles %llu, VPU_STAT %08x, VI09 %04x VI01 %04x, "
 					"differs from the interpreter in %d VF, %d VI, %d memory qwords\n",
-					pass ? "fresh compile without VI const prop" : "fresh compile", s2_y_regs.VI[REG_TPC].UL * 8,
+					pass_names[pass], s2_y_regs.VI[REG_TPC].UL * 8,
 					(unsigned long long)(vuRegs[1].cycle - c0), vuRegs[0].VI[REG_VPU_STAT].UL,
 					s2_y_regs.VI[9].UL & 0xffff, s2_y_regs.VI[1].UL & 0xffff, vf, vi, mem);
 			}
-			s2_viconst = 1;
+			s2_viconst = s2_regalloc = s2_jumpcache = s2_constaddr = 1;
 			mVUreset(&microVU1, false);
 		}
 

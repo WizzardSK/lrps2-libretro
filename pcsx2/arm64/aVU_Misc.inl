@@ -196,6 +196,8 @@ static __fi void mVUaddrFix(mV, a64r gprReg, a64r tmpReg)
 static __fi const void* mVUoptimizeConstantAddr(mV, u32 srcreg, s32 offset, s32 offsetSS_)
 {
 	s32 addr;
+	if (!s2_constaddr)
+		return NULL;
 	/* VI const prop, as the old comment here requested: a known
 	 * source register folds to an absolute address exactly like vi00
 	 * always has, replicating the runtime sum and masking bit for
