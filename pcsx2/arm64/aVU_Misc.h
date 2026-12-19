@@ -264,7 +264,8 @@ typedef Fntype_mVUrecInst* Fnptr_mVUrecInst;
 extern int s2_regalloc, s2_jumpcache, s2_constaddr;
 /* build T: a call after every compiled instruction recording its VIs */
 extern int s2_rectrace;
-void s2_rec_step(u32 pc);
+extern unsigned s2_step_n;
+extern u32 s2_step_buf[4096][20];
 #define doRegAlloc s2_regalloc
 
 /* No Flag Optimizations — true forces mVU to always update Mac/Status flags (debug). */

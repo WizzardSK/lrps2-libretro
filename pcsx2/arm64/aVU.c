@@ -930,20 +930,8 @@ static u32 s2_in_top, s2_in_itop;
 int s2_viconst = 1;
 int s2_regalloc = 1, s2_jumpcache = 1, s2_constaddr = 1;
 int s2_rectrace;
-static unsigned s2_step_n;
-static u16 s2_step_pc[4096];
-static u16 s2_step_vi[4096][16];
-
-void s2_rec_step(u32 pc)
-{
-	int i;
-	if (s2_step_n >= 4096)
-		return;
-	s2_step_pc[s2_step_n] = (u16)pc;
-	for (i = 0; i < 16; i++)
-		s2_step_vi[s2_step_n][i] = (u16)vuRegs[1].VI[i].UL;
-	s2_step_n++;
-}
+unsigned s2_step_n;
+u32 s2_step_buf[4096][20] __attribute__((aligned(16)));
 /* build Y: the differing program run again on freshly compiled code, with
  * and without the VI constant propagation (1 pending, 2 done) */
 static int s2_recheck;
@@ -1212,14 +1200,15 @@ static void rec_vu1_execute(u32 cycles)
 					for (i = 0; i < 16; i++)
 						prev[i] = (u16)s2_in_regs.VI[i].UL;
 					log_cb(RETRO_LOG_INFO, "S2STEPS %u instructions run by the traced compile\n", s2_step_n);
-					for (k = 0; k < s2_step_n && lines < 900; k++)
+					for (k = 0; k < s2_step_n && k < 4096 && lines < 900; k++)
 					{
 						char buf[256];
-						int len = snprintf(buf, sizeof(buf), "S2STEP %04x", s2_step_pc[k]);
+						int len = snprintf(buf, sizeof(buf), "S2STEP %04x", s2_step_buf[k][16]);
 						for (i = 1; i < 16; i++)
-							if (s2_step_vi[k][i] != prev[i] && len < 230)
-								len += snprintf(buf + len, sizeof(buf) - len, " vi%d=%04x", i, s2_step_vi[k][i]);
-						memcpy(prev, s2_step_vi[k], sizeof(prev));
+							if ((u16)s2_step_buf[k][i] != prev[i] && len < 230)
+								len += snprintf(buf + len, sizeof(buf) - len, " vi%d=%04x", i, (u16)s2_step_buf[k][i]);
+						for (i = 0; i < 16; i++)
+							prev[i] = (u16)s2_step_buf[k][i];
 						log_cb(RETRO_LOG_INFO, "%s\n", buf);
 						lines++;
 					}

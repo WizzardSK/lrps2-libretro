@@ -185,13 +185,30 @@ static void mVUexecuteInstruction(mV)
 
 	flushRegs(mVU);
 
-	/* build T: with register allocation off everything is in vuRegs here */
+	/* build T: with register allocation off everything is in vuRegs here.
+	 * Stored inline, no call (a C call here crashed on Switch 2): entry
+	 * s2_step_n % 4096 gets VI00-VI15 and the PC; x9, x10, x16, x17 only,
+	 * flags untouched. */
 	if (s2_rectrace)
 	{
-		mVUbackupRegs(mVU, true, true);
-		a64_mov_imm(armAsm, RWARG1, xPC);
-		armEmitCall(((const void*)(&s2_rec_step)));
-		mVUrestoreRegs(mVU, true, true);
+		const a64r x9 = A64_X(9), x10 = A64_X(10), x16 = A64_X(16), x17 = A64_X(17);
+		int off;
+		armMoveAddressToReg(x10, &s2_step_n);
+		a64_ldr(armAsm, a64_asw(x9), a64_mem_off(x10, 0));
+		a64_add_imm(armAsm, a64_asw(x16), a64_asw(x9), 1);
+		a64_str(armAsm, a64_asw(x16), a64_mem_off(x10, 0));
+		a64_and_imm(armAsm, a64_asw(x9), a64_asw(x9), 4095);
+		armMoveAddressToReg(x10, &s2_step_buf[0][0]);
+		a64_add_shift(armAsm, x10, x10, x9, A64_LSL, 6);
+		a64_add_shift(armAsm, x10, x10, x9, A64_LSL, 4);
+		a64_mov_imm(armAsm, a64_asw(x9), xPC);
+		a64_str(armAsm, a64_asw(x9), a64_mem_off(x10, 64));
+		a64_add_imm(armAsm, x17, RVUSTATE, mVUoffVI(0));
+		for (off = 0; off < 64; off += 16)
+		{
+			a64_ldp(armAsm, x9, x16, a64_mem_off(x17, off));
+			a64_stp(armAsm, x9, x16, a64_mem_off(x10, off));
+		}
 	}
 }
 
